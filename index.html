@@ -8,19 +8,19 @@
 <style>
 body{margin:0;background:#071522;color:#fff;font-family:Arial;text-align:center}
 h1{margin:10px;font-size:28px}h1 span{color:#35d6ff}h1 b{color:#7CFC00}
-#tela{width:100%;max-width:520px;aspect-ratio:3/4;background:#000;object-fit:cover}
+#tela{width:100%;max-width:520px;aspect-ratio:3/4;background:#000}
 button{border:0;border-radius:25px;padding:12px 16px;margin:5px;font-weight:bold;background:#123a52;color:#fff}
 button.ativo{background:#00a8d8}
 #fotografar{width:72px;height:72px;border-radius:50%;background:#fff;border:6px solid #35d6ff;font-size:26px}
 label{display:block;margin:8px}input{width:70%}
 #galeria img{width:90px;margin:5px;border-radius:10px}
+#galeria video{width:160px;margin:5px;border-radius:10px}
 </style>
 </head>
 <body>
 <h1>📷 CÂMERA <span>ELE</span><b>TRO</b></h1>
 <canvas id="tela" width="720" height="960"></canvas>
 <video id="video" autoplay playsinline style="display:none"></video>
-
 <div>
 <button onclick="modo('normal',this)" class="ativo">Normal</button>
 <button onclick="modo('ia',this)">FotoIA</button>
@@ -28,30 +28,30 @@ label{display:block;margin:8px}input{width:70%}
 <button onclick="modo('praia',this)">Fundo Praia</button>
 <button onclick="modo('loja',this)">Fundo Loja</button>
 </div>
-
 <label>💡 Luminosidade <input id="luz" type="range" min="50" max="180" value="115"></label>
 <label>🎨 Cor <input id="cor" type="range" min="50" max="200" value="125"></label>
 <label>🔎 Nitidez <input id="nitidez" type="range" min="80" max="170" value="120"></label>
-
+<div>
+<button onclick="tipoCaptura('foto')">📷 Foto</button>
+<button onclick="tipoCaptura('video')">🎥 Vídeo</button>
+</div>
 <div>
 <button onclick="trocar()">🔄 Virar Câmara</button>
-<button id="fotografar" onclick="fotografar()">📸</button>
+<button id="fotografar" onclick="capturar()">📸</button>
 </div>
 <div id="galeria"></div>
-
 <script>
 const video=document.getElementById('video');
 const tela=document.getElementById('tela');
 const ctx=tela.getContext('2d');
 let atual='normal',frente=true,stream=null,ocupado=false;
-
+let tipo='foto',gravador=null,pedacos=[],gravando=false;
 const seg=new SelfieSegmentation({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/'+f});
 seg.setOptions({modelSelection:1});
 seg.onResults(desenharIA);
-
 async function ligar(){
  if(stream)stream.getTracks().forEach(t=>t.stop());
- stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frente?'user':'environment',width:720,height:960},audio:false});
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frente?'user':'environment',width:1280,height:960},audio:false});
  video.srcObject=stream;
 }
 function trocar(){frente=!frente;ligar();}
@@ -60,29 +60,33 @@ function modo(m,b){
  document.querySelectorAll('button').forEach(x=>x.classList.remove('ativo'));
  b.classList.add('ativo');
 }
-function filtro(){
- return `brightness(${luz.value}%) saturate(${cor.value}%) contrast(${nitidez.value}%)`;
+function filtro(){return `brightness(${luz.value}%) saturate(${cor.value}%) contrast(${nitidez.value}%)`;}
+function desenhar(destino,fonte){
+ const L=fonte.videoWidth||fonte.width,A=fonte.videoHeight||fonte.height;
+ let sw=L,sh=L*4/3;
+ if(sh>A){sh=A;sw=A*3/4;}
+ destino.drawImage(fonte,(L-sw)/2,(A-sh)/2,sw,sh,0,0,720,960);
 }
-function fundo(tipo){
- if(tipo==='semfundo'){
+function fundo(tipoF){
+ if(tipoF==='semfundo'){
   for(let y=0;y<960;y+=40)for(let x=0;x<720;x+=40){
    ctx.fillStyle=((x+y)/40)%2?'#bbb':'#fff';ctx.fillRect(x,y,40,40);
-  } return;
+  }return;
  }
  const g=ctx.createLinearGradient(0,0,0,960);
- if(tipo==='praia'){g.addColorStop(0,'#35b6ff');g.addColorStop(.65,'#bff3ff');g.addColorStop(.66,'#ffe29a');g.addColorStop(1,'#f7c873');}
+ if(tipoF==='praia'){g.addColorStop(0,'#35b6ff');g.addColorStop(.65,'#bff3ff');g.addColorStop(.66,'#ffe29a');g.addColorStop(1,'#f7c873');}
  else{g.addColorStop(0,'#123a52');g.addColorStop(1,'#35d6ff');}
  ctx.fillStyle=g;ctx.fillRect(0,0,720,960);
  ctx.fillStyle='rgba(255,255,255,.85)';ctx.font='bold 42px Arial';ctx.textAlign='center';
- ctx.fillText(tipo==='praia'?'🏖 PRAIA':'🏪 LOJA',360,90);
+ ctx.fillText(tipoF==='praia'?'🏖 PRAIA':'🏪 LOJA',360,90);
 }
 function desenharIA(r){
  fundo(atual);
  const p=document.createElement('canvas');p.width=720;p.height=960;
  const c=p.getContext('2d');
- c.drawImage(r.image,0,0,720,960);
+ desenhar(c,r.image);
  c.globalCompositeOperation='destination-in';
- c.drawImage(r.segmentationMask,0,0,720,960);
+ desenhar(c,r.segmentationMask);
  ctx.filter=filtro();ctx.drawImage(p,0,0);ctx.filter='none';
  ocupado=false;
 }
@@ -90,7 +94,7 @@ async function ciclo(){
  if(video.readyState>=2){
   if(atual==='normal'||atual==='ia'){
    ctx.filter=atual==='ia'?filtro():'none';
-   ctx.drawImage(video,0,0,720,960);ctx.filter='none';
+   desenhar(ctx,video);ctx.filter='none';
   }else if(!ocupado){
    ocupado=true;
    try{await seg.send({image:video});}catch(e){ocupado=false;}
@@ -104,6 +108,36 @@ function fotografar(){
  a.download='camera-eletro.png';a.click();
  const img=document.createElement('img');img.src=a.href;
  galeria.prepend(img);
+}
+function tipoCaptura(t){
+ tipo=t;
+ document.getElementById('fotografar').textContent=t==='foto'?'📸':'⏺️';
+}
+function capturar(){
+ if(tipo==='foto')fotografar();else gravarVideo();
+}
+async function gravarVideo(){
+ const btn=document.getElementById('fotografar');
+ if(gravando){gravador.stop();return;}
+ const fluxo=tela.captureStream(30);
+ try{
+  const mic=await navigator.mediaDevices.getUserMedia({audio:true});
+  mic.getAudioTracks().forEach(t=>fluxo.addTrack(t));
+ }catch(e){}
+ const formato=MediaRecorder.isTypeSupported('video/mp4')?'video/mp4':'video/webm';
+ gravador=new MediaRecorder(fluxo,{mimeType:formato});
+ pedacos=[];
+ gravador.ondataavailable=e=>pedacos.push(e.data);
+ gravador.onstop=()=>{
+  gravando=false;btn.textContent='⏺️';btn.style.background='#fff';
+  const url=URL.createObjectURL(new Blob(pedacos,{type:formato}));
+  const a=document.createElement('a');
+  a.href=url;a.download='camera-eletro.'+(formato==='video/mp4'?'mp4':'webm');a.click();
+  const v=document.createElement('video');
+  v.src=url;v.controls=true;galeria.prepend(v);
+ };
+ gravador.start();
+ gravando=true;btn.textContent='⏹️';btn.style.background='red';
 }
 ligar().then(ciclo).catch(()=>alert('Permite o uso da câmara no Chrome.'));
 </script>
