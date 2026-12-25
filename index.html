@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Câmera Eletro</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js"></script>
+<style>
+body{margin:0;background:#071522;color:#fff;font-family:Arial;text-align:center}
+h1{margin:10px;font-size:28px}h1 span{color:#35d6ff}h1 b{color:#7CFC00}
+#tela{width:100%;max-width:520px;aspect-ratio:3/4;background:#000;object-fit:cover}
+button{border:0;border-radius:25px;padding:12px 16px;margin:5px;font-weight:bold;background:#123a52;color:#fff}
+button.ativo{background:#00a8d8}
+#fotografar{width:72px;height:72px;border-radius:50%;background:#fff;border:6px solid #35d6ff;font-size:26px}
+label{display:block;margin:8px}input{width:70%}
+#galeria img{width:90px;margin:5px;border-radius:10px}
+</style>
+</head>
+<body>
+<h1>📷 CÂMERA <span>ELE</span><b>TRO</b></h1>
+<canvas id="tela" width="720" height="960"></canvas>
+<video id="video" autoplay playsinline style="display:none"></video>
+
+<div>
+<button onclick="modo('normal',this)" class="ativo">Normal</button>
+<button onclick="modo('ia',this)">FotoIA</button>
+<button onclick="modo('semfundo',this)">Sem Fundo</button>
+<button onclick="modo('praia',this)">Fundo Praia</button>
+<button onclick="modo('loja',this)">Fundo Loja</button>
+</div>
+
+<label>💡 Luminosidade <input id="luz" type="range" min="50" max="180" value="115"></label>
+<label>🎨 Cor <input id="cor" type="range" min="50" max="200" value="125"></label>
+<label>🔎 Nitidez <input id="nitidez" type="range" min="80" max="170" value="120"></label>
+
+<div>
+<button onclick="trocar()">🔄 Virar Câmara</button>
+<button id="fotografar" onclick="fotografar()">📸</button>
+</div>
+<div id="galeria"></div>
+
+<script>
+const video=document.getElementById('video');
+const tela=document.getElementById('tela');
+const ctx=tela.getContext('2d');
+let atual='normal',frente=true,stream=null,ocupado=false;
+
+const seg=new SelfieSegmentation({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/'+f});
+seg.setOptions({modelSelection:1});
+seg.onResults(desenharIA);
+
+async function ligar(){
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frente?'user':'environment',width:720,height:960},audio:false});
+ video.srcObject=stream;
+}
+function trocar(){frente=!frente;ligar();}
+function modo(m,b){
+ atual=m;
+ document.querySelectorAll('button').forEach(x=>x.classList.remove('ativo'));
+ b.classList.add('ativo');
+}
+function filtro(){
+ return `brightness(${luz.value}%) saturate(${cor.value}%) contrast(${nitidez.value}%)`;
+}
+function fundo(tipo){
+ if(tipo==='semfundo'){
+  for(let y=0;y<960;y+=40)for(let x=0;x<720;x+=40){
+   ctx.fillStyle=((x+y)/40)%2?'#bbb':'#fff';ctx.fillRect(x,y,40,40);
+  } return;
+ }
+ const g=ctx.createLinearGradient(0,0,0,960);
+ if(tipo==='praia'){g.addColorStop(0,'#35b6ff');g.addColorStop(.65,'#bff3ff');g.addColorStop(.66,'#ffe29a');g.addColorStop(1,'#f7c873');}
+ else{g.addColorStop(0,'#123a52');g.addColorStop(1,'#35d6ff');}
+ ctx.fillStyle=g;ctx.fillRect(0,0,720,960);
+ ctx.fillStyle='rgba(255,255,255,.85)';ctx.font='bold 42px Arial';ctx.textAlign='center';
+ ctx.fillText(tipo==='praia'?'🏖 PRAIA':'🏪 LOJA',360,90);
+}
+function desenharIA(r){
+ fundo(atual);
+ const p=document.createElement('canvas');p.width=720;p.height=960;
+ const c=p.getContext('2d');
+ c.drawImage(r.image,0,0,720,960);
+ c.globalCompositeOperation='destination-in';
+ c.drawImage(r.segmentationMask,0,0,720,960);
+ ctx.filter=filtro();ctx.drawImage(p,0,0);ctx.filter='none';
+ ocupado=false;
+}
+async function ciclo(){
+ if(video.readyState>=2){
+  if(atual==='normal'||atual==='ia'){
+   ctx.filter=atual==='ia'?filtro():'none';
+   ctx.drawImage(video,0,0,720,960);ctx.filter='none';
+  }else if(!ocupado){
+   ocupado=true;
+   try{await seg.send({image:video});}catch(e){ocupado=false;}
+  }
+ }
+ requestAnimationFrame(ciclo);
+}
+function fotografar(){
+ const a=document.createElement('a');
+ a.href=tela.toDataURL('image/png');
+ a.download='camera-eletro.png';a.click();
+ const img=document.createElement('img');img.src=a.href;
+ galeria.prepend(img);
+}
+ligar().then(ciclo).catch(()=>alert('Permite o uso da câmara no Chrome.'));
+</script>
+</body>
+</html>
