@@ -19,7 +19,7 @@ label{display:block;margin:8px}input{width:70%}
 </head>
 <body>
 <h1>📷 CÂMERA <span>ELE</span><b>TRO</b></h1>
-<canvas id="tela" width="720" height="960"></canvas>
+<canvas id="tela" width="1080" height="1440"></canvas>
 <video id="video" autoplay playsinline style="display:none"></video>
 <div>
 <button onclick="modo('normal',this)" class="ativo">Normal</button>
@@ -44,6 +44,7 @@ label{display:block;margin:8px}input{width:70%}
 const video=document.getElementById('video');
 const tela=document.getElementById('tela');
 const ctx=tela.getContext('2d');
+const LARG=1080,ALT=1440;
 let atual='normal',frente=true,stream=null,ocupado=false;
 let tipo='foto',gravador=null,pedacos=[],gravando=false;
 const seg=new SelfieSegmentation({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/'+f});
@@ -51,7 +52,7 @@ seg.setOptions({modelSelection:1});
 seg.onResults(desenharIA);
 async function ligar(){
  if(stream)stream.getTracks().forEach(t=>t.stop());
- stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frente?'user':'environment',width:1280,height:960},audio:false});
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frente?'user':'environment',width:{ideal:2560},height:{ideal:1920}},audio:false});
  video.srcObject=stream;
 }
 function trocar(){frente=!frente;ligar();}
@@ -65,24 +66,24 @@ function desenhar(destino,fonte){
  const L=fonte.videoWidth||fonte.width,A=fonte.videoHeight||fonte.height;
  let sw=L,sh=L*4/3;
  if(sh>A){sh=A;sw=A*3/4;}
- destino.drawImage(fonte,(L-sw)/2,(A-sh)/2,sw,sh,0,0,720,960);
+ destino.drawImage(fonte,(L-sw)/2,(A-sh)/2,sw,sh,0,0,LARG,ALT);
 }
 function fundo(tipoF){
  if(tipoF==='semfundo'){
-  for(let y=0;y<960;y+=40)for(let x=0;x<720;x+=40){
-   ctx.fillStyle=((x+y)/40)%2?'#bbb':'#fff';ctx.fillRect(x,y,40,40);
+  for(let y=0;y<ALT;y+=60)for(let x=0;x<LARG;x+=60){
+   ctx.fillStyle=((x+y)/60)%2?'#bbb':'#fff';ctx.fillRect(x,y,60,60);
   }return;
  }
- const g=ctx.createLinearGradient(0,0,0,960);
+ const g=ctx.createLinearGradient(0,0,0,ALT);
  if(tipoF==='praia'){g.addColorStop(0,'#35b6ff');g.addColorStop(.65,'#bff3ff');g.addColorStop(.66,'#ffe29a');g.addColorStop(1,'#f7c873');}
  else{g.addColorStop(0,'#123a52');g.addColorStop(1,'#35d6ff');}
- ctx.fillStyle=g;ctx.fillRect(0,0,720,960);
- ctx.fillStyle='rgba(255,255,255,.85)';ctx.font='bold 42px Arial';ctx.textAlign='center';
- ctx.fillText(tipoF==='praia'?'🏖 PRAIA':'🏪 LOJA',360,90);
+ ctx.fillStyle=g;ctx.fillRect(0,0,LARG,ALT);
+ ctx.fillStyle='rgba(255,255,255,.85)';ctx.font='bold 63px Arial';ctx.textAlign='center';
+ ctx.fillText(tipoF==='praia'?'🏖 PRAIA':'🏪 LOJA',540,135);
 }
 function desenharIA(r){
  fundo(atual);
- const p=document.createElement('canvas');p.width=720;p.height=960;
+ const p=document.createElement('canvas');p.width=LARG;p.height=ALT;
  const c=p.getContext('2d');
  desenhar(c,r.image);
  c.globalCompositeOperation='destination-in';
@@ -102,10 +103,27 @@ async function ciclo(){
  }
  requestAnimationFrame(ciclo);
 }
+function ultraNitidez(cnv){
+ const c=cnv.getContext('2d');
+ const img=c.getImageData(0,0,LARG,ALT);
+ const d=img.data,copia=new Uint8ClampedArray(d);
+ const k=0.55;
+ for(let y=1;y<ALT-1;y++)for(let x=1;x<LARG-1;x++){
+  const i=(y*LARG+x)*4;
+  for(let canal=0;canal<3;canal++){
+   const j=i+canal;
+   d[j]=copia[j]*(1+4*k)-k*(copia[j-4]+copia[j+4]+copia[j-LARG*4]+copia[j+LARG*4]);
+  }
+ }
+ c.putImageData(img,0,0);
+}
 function fotografar(){
+ const foto=document.createElement('canvas');foto.width=LARG;foto.height=ALT;
+ foto.getContext('2d').drawImage(tela,0,0);
+ ultraNitidez(foto);
  const a=document.createElement('a');
- a.href=tela.toDataURL('image/png');
- a.download='camera-eletro.png';a.click();
+ a.href=foto.toDataURL('image/jpeg',0.98);
+ a.download='camera-eletro.jpg';a.click();
  const img=document.createElement('img');img.src=a.href;
  galeria.prepend(img);
 }
